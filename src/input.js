@@ -6,6 +6,7 @@ import { CRUISE_SPEED, MAX_SPEED, MIN_SPEED } from './train.js';
 const keys = new Set();
 let trainCtrl = null;
 let weatherCb = null;
+let bedtimeCb = null;
 
 // Debounce flags (one trigger per press, not continuous)
 let whistlePressed  = false;
@@ -13,10 +14,12 @@ let weatherPressed  = false;
 let hornPressed     = false;
 let headlightPressed= false;
 let wavePressed     = false;
+let bedtimePressed  = false;
 
-export function initInput(train, onWeatherToggle) {
+export function initInput(train, onWeatherToggle, onBedtimeToggle) {
   trainCtrl = train;
   weatherCb = onWeatherToggle;
+  bedtimeCb = onBedtimeToggle;
 
   window.addEventListener('keydown', e => {
     keys.add(e.code);
@@ -28,6 +31,7 @@ export function initInput(train, onWeatherToggle) {
     if (e.code === 'KeyE') hornPressed = false;
     if (e.code === 'KeyQ') headlightPressed = false;
     if (e.code === 'KeyF') wavePressed = false;
+    if (e.code === 'KeyB') bedtimePressed = false;
   });
 }
 
@@ -72,6 +76,12 @@ export function poll(dt) {
   if (keys.has('KeyW') && !weatherPressed) {
     weatherPressed = true;
     if (weatherCb) weatherCb();
+  }
+
+  // ── Bedtime toggle (B) ────────────────────────────────────────────────────
+  if (keys.has('KeyB') && !bedtimePressed) {
+    bedtimePressed = true;
+    if (bedtimeCb) bedtimeCb();
   }
 
   // ── Gamepad ────────────────────────────────────────────────────────────────

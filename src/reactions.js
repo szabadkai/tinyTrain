@@ -113,3 +113,11 @@ function _triggerRandomDelight() {
 
   emit('delight', {});
 }
+
+export function getNearbyAnimals(trainT, radius) {
+  const totalLen = getTotalLength();
+  if (totalLen === 0) return [];
+  return _animals
+    .filter(a => trackSpaceDistance(trainT, a.trackT) * totalLen < radius)
+    .map(a => ({ type: a.type, trackT: a.trackT }));
+}

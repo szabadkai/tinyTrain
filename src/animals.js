@@ -146,7 +146,7 @@ function _makeSheep(scene, trackT, pos, shadowGen) {
   eyeR.parent = root;
 
   const fsm = makeFSM(root, head, scene, trackT);
-  return { trackT, ...fsm };
+  return { type: 'sheep', trackT, ...fsm };
 }
 
 // ── 2. Bunny ─────────────────────────────────────────────────────────────────
@@ -184,7 +184,7 @@ function _makeBunny(scene, trackT, pos, shadowGen) {
   nose.parent = root;
 
   const fsm = makeFSM(root, head, scene, trackT);
-  return { trackT, ...fsm };
+  return { type: 'bunny', trackT, ...fsm };
 }
 
 // ── 3. Duck ───────────────────────────────────────────────────────────────────
@@ -218,7 +218,7 @@ function _makeDuck(scene, trackT, pos, shadowGen) {
   tail.parent = root;
 
   const fsm = makeFSM(root, head, scene, trackT);
-  return { trackT, ...fsm };
+  return { type: 'duck', trackT, ...fsm };
 }
 
 // ── 4. Cow ────────────────────────────────────────────────────────────────────
@@ -270,7 +270,7 @@ function _makeCow(scene, trackT, pos, shadowGen) {
   });
 
   const fsm = makeFSM(root, head, scene, trackT);
-  return { trackT, ...fsm };
+  return { type: 'cow', trackT, ...fsm };
 }
 
 // ── 5. Frog ───────────────────────────────────────────────────────────────────
@@ -313,5 +313,5 @@ function _makeFrog(scene, trackT, pos, shadowGen) {
   });
 
   const fsm = makeFSM(root, head, scene, trackT);
-  return { trackT, ...fsm };
+  return { type: 'frog', trackT, ...fsm };
 }

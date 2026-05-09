@@ -1,20 +1,16 @@
-// audio.js — Procedural Web Audio API engine
-// All music is synthesised — no external files needed.
+// audio.js — Procedural Web Audio API SFX engine
+// Music is handled by music.js; this module owns SFX and shared audio nodes.
 
 let ctx = null;
 let master = null;
 let compressor = null;
 let weatherFilter = null;
-let melodyInterval = null;
 let isRaining = false;
-
-// Pentatonic C-major scale (frequencies in Hz)
-const PENTA = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
-// Chord intervals over C root (ratios)
-const CHORD_RATIOS = [1, 1.25, 1.5, 2]; // root, major-3rd, 5th, octave
-
-let chordOscillators = [];
-let lfoNode = null;
+let railBedNoise = null;
+let railBedGain = null;
+let chuffTimer = 0;
+let chuffInterval = 0.42;
+let lastSpeed = 0;
 
 // ── Bootstrap ──────────────────────────────────────────────────────────────────
 export function initAudio() {
@@ -29,7 +25,6 @@ export function initAudio() {
 }
 
 function _buildGraph() {
-  // Compressor → master gain → destination
   compressor = ctx.createDynamicsCompressor();
   compressor.threshold.value = -18;
   compressor.ratio.value     = 4;
@@ -45,78 +40,76 @@ function _buildGraph() {
   weatherFilter.connect(master);
   master.connect(ctx.destination);
 
-  _startAmbientMusic();
-  _startMelody();
+  _startRailBed();
 }
 
-function _startAmbientMusic() {
-  // LFO for gentle breathing
-  lfoNode = ctx.createOscillator();
-  lfoNode.frequency.value = 0.07;
-  const lfoGain = ctx.createGain();
-  lfoGain.gain.value = 0.06;
-  lfoNode.connect(lfoGain);
+export function getAudioContext() { return ctx; }
+export function getCompressor() { return compressor; }
 
-  const ROOT = 130.81; // C3
+function _startRailBed() {
+  const bufferSize = ctx.sampleRate * 2;
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * 0.35;
+  }
 
-  CHORD_RATIOS.forEach((ratio, i) => {
-    const osc  = ctx.createOscillator();
-    const gain = ctx.createGain();
+  railBedNoise = ctx.createBufferSource();
+  railBedNoise.buffer = buffer;
+  railBedNoise.loop = true;
 
-    osc.type = 'sine';
-    osc.frequency.value = ROOT * ratio;
-    osc.detune.value = (i % 2 === 0 ? 1 : -1) * 4; // slight warmth
-    gain.gain.value = 0.08 - i * 0.01;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 520;
+  filter.Q.value = 0.75;
 
-    lfoGain.connect(gain.gain); // LFO modulates chord gain
-    osc.connect(gain);
-    gain.connect(compressor);
-    osc.start();
-    chordOscillators.push(osc);
-  });
+  railBedGain = ctx.createGain();
+  railBedGain.gain.value = 0;
 
-  lfoNode.start();
+  railBedNoise.connect(filter);
+  filter.connect(railBedGain);
+  railBedGain.connect(compressor);
+  railBedNoise.start();
 }
 
-function _startMelody() {
-  // Pentatonic note drips every 1.8–3.5s
-  const scheduleNote = () => {
-    if (!ctx) return;
-    const freq = PENTA[Math.floor(Math.random() * PENTA.length)];
-    _playMelodyNote(freq, 0.12, Math.random() * 0.12 + 0.12);
-    const delay = 1800 + Math.random() * 1700;
-    melodyInterval = setTimeout(scheduleNote, delay);
-  };
-  scheduleNote();
-}
+function _noiseBurst(start, duration, gain, lowpass = 1200) {
+  const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    const fade = 1 - i / bufferSize;
+    data[i] = (Math.random() * 2 - 1) * fade;
+  }
 
-function _playMelodyNote(freq, gain, dur) {
-  if (!ctx) return;
-  const osc = ctx.createOscillator();
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = lowpass;
   const env = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = freq;
-  env.gain.setValueAtTime(0, ctx.currentTime);
-  env.gain.linearRampToValueAtTime(gain, ctx.currentTime + 0.025);
-  env.gain.linearRampToValueAtTime(gain * 0.7, ctx.currentTime + dur * 0.4);
-  env.gain.linearRampToValueAtTime(0, ctx.currentTime + dur);
-  osc.connect(env);
+  env.gain.setValueAtTime(0, start);
+  env.gain.linearRampToValueAtTime(gain, start + 0.01);
+  env.gain.exponentialRampToValueAtTime(0.001, start + duration);
+
+  src.connect(filter);
+  filter.connect(env);
   env.connect(compressor);
-  osc.start();
-  osc.stop(ctx.currentTime + dur + 0.05);
+  src.start(start);
+  src.stop(start + duration + 0.02);
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
-export function playWhistle() {
+export function playWhistle(freqs) {
   if (!ctx) return;
   const now = ctx.currentTime;
 
-  // Two-tone steam whistle: primary + a perfect 5th above
-  // Triangle oscillators for richer harmonics than sine
+  _noiseBurst(now, 0.18, 0.05, 2400);
+
   const tones = [
-    { freq: 440, gain: 0.16, delay: 0 },       // A4 primary
-    { freq: 659.25, gain: 0.11, delay: 0.02 },  // E5 (perfect 5th)
+    { freq: freqs?.[0] ?? 392.00, gain: 0.12, delay: 0 },
+    { freq: freqs?.[1] ?? 587.33, gain: 0.09, delay: 0.015 },
+    { freq: freqs?.[2] ?? 784.00, gain: 0.045, delay: 0.03 },
   ];
 
   tones.forEach(({ freq, gain, delay }) => {
@@ -124,17 +117,16 @@ export function playWhistle() {
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
 
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq - 15, t);           // start slightly flat
-    osc.frequency.linearRampToValueAtTime(freq, t + 0.06); // slide up into pitch
-    osc.frequency.setValueAtTime(freq, t + 0.55);
-    osc.frequency.linearRampToValueAtTime(freq - 8, t + 0.85); // droop at end
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq - 18, t);
+    osc.frequency.linearRampToValueAtTime(freq, t + 0.08);
+    osc.frequency.setValueAtTime(freq, t + 0.62);
+    osc.frequency.linearRampToValueAtTime(freq - 16, t + 1.05);
 
-    // Vibrato via LFO modulating detune (~5 Hz, ±8 cents)
     const vibLfo = ctx.createOscillator();
     const vibGain = ctx.createGain();
-    vibLfo.frequency.value = 5;
-    vibGain.gain.value = 8;
+    vibLfo.frequency.value = 4.8;
+    vibGain.gain.value = 10;
     vibLfo.connect(vibGain);
     vibGain.connect(osc.detune);
     vibLfo.start(t);
@@ -142,37 +134,47 @@ export function playWhistle() {
 
     // ADSR envelope
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.04);      // attack
-    env.gain.setValueAtTime(gain * 0.9, t + 0.35);          // sustain
-    env.gain.linearRampToValueAtTime(gain * 0.7, t + 0.6);  // decay
-    env.gain.linearRampToValueAtTime(0, t + 0.9);           // release
+    env.gain.linearRampToValueAtTime(gain, t + 0.06);
+    env.gain.setValueAtTime(gain * 0.86, t + 0.5);
+    env.gain.linearRampToValueAtTime(gain * 0.55, t + 0.82);
+    env.gain.linearRampToValueAtTime(0, t + 1.08);
 
-    osc.connect(env);
+    const toneFilter = ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.value = 1800;
+    osc.connect(toneFilter);
+    toneFilter.connect(env);
     env.connect(compressor);
     osc.start(t);
-    osc.stop(t + 0.95);
+    osc.stop(t + 1.12);
   });
 }
 
 export function playHorn() {
   if (!ctx) return;
   const now = ctx.currentTime;
-  // Celebratory 3-note ascending fanfare
-  const notes = [329.63, 440, 523.25]; // E4, A4, C5
-  notes.forEach((freq, i) => {
-    const t = now + i * 0.1;
+
+  // Shorter, brassier horn with mild detune instead of a toy fanfare.
+  [220, 277.18, 329.63].forEach((freq, i) => {
+    const t = now + i * 0.012;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
-    osc.type = 'triangle';
+    const filter = ctx.createBiquadFilter();
+    osc.type = 'sawtooth';
     osc.frequency.value = freq;
+    osc.detune.value = i === 1 ? -5 : 4;
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1200, t);
+    filter.frequency.linearRampToValueAtTime(850, t + 0.35);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(0.18, t + 0.02);
-    env.gain.setValueAtTime(0.15, t + 0.12);
-    env.gain.linearRampToValueAtTime(0, t + 0.3);
-    osc.connect(env);
+    env.gain.linearRampToValueAtTime(0.08, t + 0.025);
+    env.gain.setValueAtTime(0.075, t + 0.16);
+    env.gain.linearRampToValueAtTime(0, t + 0.42);
+    osc.connect(filter);
+    filter.connect(env);
     env.connect(compressor);
     osc.start(t);
-    osc.stop(t + 0.35);
+    osc.stop(t + 0.46);
   });
 }
 
@@ -254,6 +256,44 @@ export function setWeather(raining) {
   }
 }
 
-export function update(_dt) {
-  // Future: speed-reactive music layers
+export function update(dt, speed = 0) {
+  if (!ctx) return;
+
+  lastSpeed += (Math.abs(speed) - lastSpeed) * Math.min(1, dt * 5);
+  const speedNorm = Math.min(1, lastSpeed / 10);
+
+  if (railBedGain) {
+    railBedGain.gain.setTargetAtTime(speedNorm * 0.035, ctx.currentTime, 0.08);
+  }
+
+  if (lastSpeed < 0.6) {
+    chuffTimer = 0;
+    return;
+  }
+
+  chuffInterval = Math.max(0.14, 0.52 - speedNorm * 0.36);
+  chuffTimer += dt;
+  while (chuffTimer >= chuffInterval) {
+    chuffTimer -= chuffInterval;
+    _playChuff(speedNorm);
+  }
+}
+
+function _playChuff(speedNorm) {
+  const now = ctx.currentTime;
+  const gain = 0.035 + speedNorm * 0.06;
+  _noiseBurst(now, 0.09, gain, 900 + speedNorm * 1100);
+
+  const thump = ctx.createOscillator();
+  const env = ctx.createGain();
+  thump.type = 'triangle';
+  thump.frequency.setValueAtTime(95 + speedNorm * 40, now);
+  thump.frequency.exponentialRampToValueAtTime(55, now + 0.08);
+  env.gain.setValueAtTime(0, now);
+  env.gain.linearRampToValueAtTime(0.035 + speedNorm * 0.025, now + 0.008);
+  env.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  thump.connect(env);
+  env.connect(compressor);
+  thump.start(now);
+  thump.stop(now + 0.13);
 }

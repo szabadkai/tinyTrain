@@ -24,35 +24,6 @@ function makeRectTexture(scene, name) {
   return tex;
 }
 
-// ─── Smoke (persistent, speed-driven) ─────────────────────────────────────────
-export function createSmokeSystem(scene, emitterMesh) {
-  const ps = new BABYLON.ParticleSystem('smoke', 120, scene);
-  ps.particleTexture = makeSoftCircleTexture(scene, 'smokeTex', 220, 220, 220);
-  ps.emitter = emitterMesh;
-  ps.minEmitBox = new BABYLON.Vector3(-0.05, 0, -0.05);
-  ps.maxEmitBox = new BABYLON.Vector3( 0.05, 0,  0.05);
-
-  ps.direction1 = new BABYLON.Vector3(-0.3, 1.0, -0.3);
-  ps.direction2 = new BABYLON.Vector3( 0.3, 1.8,  0.3);
-
-  ps.minLifeTime = 1.2;
-  ps.maxLifeTime = 2.8;
-  ps.minSize     = 0.15;
-  ps.maxSize     = 0.55;
-  ps.minEmitPower = 0.4;
-  ps.maxEmitPower = 1.2;
-  ps.updateSpeed  = 0.02;
-  ps.emitRate = 8;
-
-  ps.color1 = new BABYLON.Color4(0.92, 0.92, 0.92, 0.9);
-  ps.color2 = new BABYLON.Color4(0.70, 0.70, 0.70, 0.5);
-  ps.colorDead = new BABYLON.Color4(0.5, 0.5, 0.5, 0);
-
-  ps.gravity = new BABYLON.Vector3(0, 0.5, 0);
-  ps.start();
-  return ps;
-}
-
 // ─── Confetti burst (one-shot on delight) ─────────────────────────────────────
 export function createConfettiBurst(scene, position) {
   const ps = new BABYLON.ParticleSystem('confetti', 100, scene);
@@ -131,7 +102,7 @@ export function createRainSystem(scene) {
   ctx.fillRect(0, 0, 8, 32);
   tex.update();
 
-  const ps = new BABYLON.ParticleSystem('rain', 400, scene);
+  const ps = new BABYLON.ParticleSystem('rain', 360, scene);
   ps.particleTexture = tex;
 
   const emitter = new BABYLON.AbstractMesh('rainEmitter', scene);
@@ -145,17 +116,17 @@ export function createRainSystem(scene) {
     new BABYLON.Vector3( 30, 0,  30)
   );
 
-  ps.direction1 = new BABYLON.Vector3(-0.5, -10, -0.5);
-  ps.direction2 = new BABYLON.Vector3( 0.5, -14,  0.5);
+  ps.direction1 = new BABYLON.Vector3(-2.3, -13, -0.8);
+  ps.direction2 = new BABYLON.Vector3(-0.4, -18,  0.6);
 
-  ps.minLifeTime  = 1.2;
-  ps.maxLifeTime  = 2;
-  ps.minSize      = 0.04;
-  ps.maxSize      = 0.09;
-  ps.minEmitPower = 8;
-  ps.maxEmitPower = 12;
-  ps.emitRate     = 300;
-  ps.updateSpeed  = 0.03;
+  ps.minLifeTime  = 0.85;
+  ps.maxLifeTime  = 1.35;
+  ps.minSize      = 0.035;
+  ps.maxSize      = 0.075;
+  ps.minEmitPower = 9;
+  ps.maxEmitPower = 14;
+  ps.emitRate     = 260;
+  ps.updateSpeed  = 0.024;
 
   ps.color1    = new BABYLON.Color4(0.7, 0.85, 1, 0.8);
   ps.color2    = new BABYLON.Color4(0.6, 0.8,  1, 0.5);
@@ -199,29 +170,4 @@ export function createSpeedLineSystem(scene, emitterNode) {
 
   ps.start();
   return ps;
-}
-
-// ─── Whistle puff (one-shot from chimney tip) ─────────────────────────────────
-export function createWhistlePuff(scene, position) {
-  const ps = new BABYLON.ParticleSystem('wpuff', 30, scene);
-  ps.particleTexture = makeSoftCircleTexture(scene, 'wpuffTex', 255, 255, 255);
-  ps.emitter = position.clone();
-
-  ps.direction1 = new BABYLON.Vector3(-1, 2, -1);
-  ps.direction2 = new BABYLON.Vector3( 1, 3,  1);
-
-  ps.minLifeTime  = 0.5;
-  ps.maxLifeTime  = 1;
-  ps.minSize      = 0.1;
-  ps.maxSize      = 0.4;
-  ps.minEmitPower = 1.5;
-  ps.maxEmitPower = 3;
-  ps.emitRate = 150;
-
-  ps.color1    = new BABYLON.Color4(1, 1, 1, 0.95);
-  ps.colorDead = new BABYLON.Color4(1, 1, 1, 0);
-
-  ps.targetStopDuration = 0.1;
-  ps.disposeOnStop = true;
-  ps.start();
 }
